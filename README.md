@@ -11,7 +11,7 @@ quanto da janela de contexto está ocupado e o custo estimado da sessão.
 ## Instalar
 
 ```
-/plugin install token-meter --marketplace <dono>/<repo>
+/plugin install token-meter --marketplace alinabz86/token-meter
 ```
 
 Os limites só aparecem em assinaturas, depois da primeira resposta da sessão.

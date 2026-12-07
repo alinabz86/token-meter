@@ -1,0 +1,92 @@
+import { atom, read, update } from 'claude-code'
+import type { Register, SessionRateLimit, SessionContextUsage, SessionCost } from 'claude-code'
+
+import type { Snapshot } from '../types'
+
+const snap = atom({ plugin: 'token-meter', key: 'snap' } as const, null)
+const now = atom({ plugin: 'token-meter', key: 'now' } as const, 0)
+
+const LABEL: Record<string, string> = { five_hour: '5h', seven_day: '7d', spend_limit: 'gasto' }
+
+function toSnap(u: { rateLimits: SessionRateLimit[]; context: SessionContextUsage; cost?: SessionCost }): Snapshot {
+  return {
+    limits: u.rateLimits.map(l => ({ kind: l.kind, percentUsed: l.percentUsed, resetsAt: l.resetsAt })),
+    contextPercent: u.context.percent,
+    contextTokens: u.context.tokens,
+    usd: u.cost?.usd,
+  }
+}
+
+function countdown(resetsAt: string | undefined, t: number): string {
+  if (!resetsAt) return ''
+  const ms = Date.parse(resetsAt) - t
+  if (!Number.isFinite(ms)) return ''
+  if (ms <= 0) return 'renovado'
+  const m = Math.floor(ms / 60000)
+  const d = Math.floor(m / 1440)
+  const h = Math.floor((m % 1440) / 60)
+  const mm = m % 60
+  if (d > 0) return `${d}d${h}h`
+  if (h > 0) return `${h}h${String(mm).padStart(2, '0')}m`
+  return `${mm}m`
+}
+
+function fmtTokens(n: number): string {
+  return n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : String(n)
+}
+
+function color(p: number): string {
+  return p >= 90 ? 'red' : p >= 70 ? 'yellow' : 'green'
+}
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    const result = await next(e)
+    const u = await $.session.usage()
+    await update($, snap, () => toSnap(u))
+    await update($, now, () => Date.now())
+    // atualiza a contagem regressiva a cada 30s
+    $.clock.every(30_000, () => {
+      void update($, now, () => Date.now())
+    })
+    return result
+  })
+
+  on('session.measure', async ($, e, next) => {
+    await update($, snap, () => toSnap(e))
+    await update($, now, () => Date.now())
+    return next(e)
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const s = await read($, snap)
+    if (e.props.hasSurvey || s === null) return next(e)
+    const t = (await read($, now)) || Date.now()
+    const { Box, Text } = $.ui.resolve(e)
+
+    const parts = s.limits.map(l => (
+      <Text key={l.kind}>
+        <Text dimColor>{LABEL[l.kind] ?? l.kind} </Text>
+        <Text color={color(l.percentUsed)}>{Math.round(l.percentUsed)}%</Text>
+        {l.resetsAt ? <Text dimColor> ↻{countdown(l.resetsAt, t)}</Text> : null}
+        <Text dimColor>  </Text>
+      </Text>
+    ))
+
+    return (
+      <Box>
+        <Text dimColor>⏱ </Text>
+        {parts.length ? parts : <Text dimColor>limites: aguardando 1ª resposta  </Text>}
+        {s.contextPercent !== undefined ? (
+          <Text>
+            <Text dimColor>ctx </Text>
+            <Text color={color(s.contextPercent)}>{Math.round(s.contextPercent)}%</Text>
+            {s.contextTokens !== undefined ? <Text dimColor> ({fmtTokens(s.contextTokens)})</Text> : null}
+            <Text dimColor>  </Text>
+          </Text>
+        ) : null}
+        {s.usd !== undefined ? <Text dimColor>${s.usd.toFixed(2)}</Text> : null}
+      </Box>
+    )
+  })
+}

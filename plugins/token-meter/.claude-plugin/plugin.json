@@ -1,0 +1,1 @@
+{ "name": "token-meter", "version": "0.1.0", "description": "Faixa compacta acima do chat com o uso de tokens/limites e quanto falta para renovar", "types": "./types/index.d.ts" }

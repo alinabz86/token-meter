@@ -1,0 +1,7 @@
+{
+  "name": "token-meter",
+  "owner": { "name": "token-meter" },
+  "plugins": [
+    { "name": "token-meter", "source": "./plugins/token-meter", "description": "Faixa compacta acima do chat com o uso de tokens/limites e quanto falta para renovar" }
+  ]
+}

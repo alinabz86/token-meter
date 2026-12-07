@@ -42,6 +42,10 @@ function color(p: number): string {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
+    await $.command.register({
+      name: 'token-meter',
+      description: 'Mostra o uso dos limites, quando renovam, o contexto e o custo',
+    })
     const u = await $.session.usage()
     await update($, snap, () => toSnap(u))
     await update($, now, () => Date.now())
@@ -50,6 +54,26 @@ export const register: Register = on => {
       void update($, now, () => Date.now())
     })
     return result
+  })
+
+  on('command.run', { command: 'token-meter' }, async $ => {
+    const s = toSnap(await $.session.usage())
+    await update($, snap, () => s)
+    const t = Date.now()
+    const lines: string[] = []
+    for (const l of s.limits) {
+      const nome = l.kind === 'five_hour' ? 'Limite de 5h' : l.kind === 'seven_day' ? 'Limite de 7 dias' : `Limite ${LABEL[l.kind] ?? l.kind}`
+      const quando = l.resetsAt
+        ? ` · renova em ${countdown(l.resetsAt, t)} (${new Date(l.resetsAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })})`
+        : ''
+      lines.push(`${nome}: ${l.percentUsed}% usado${quando}`)
+    }
+    if (!s.limits.length) lines.push('Limites: sem leitura ainda (aparecem depois da 1ª resposta, só em assinaturas)')
+    if (s.contextPercent !== undefined) {
+      lines.push(`Contexto: ${s.contextPercent}%${s.contextTokens !== undefined ? ` (${fmtTokens(s.contextTokens)} tokens)` : ''}`)
+    }
+    if (s.usd !== undefined) lines.push(`Custo estimado da sessão: $${s.usd.toFixed(2)}`)
+    return { text: lines.join('\n') }
   })
 
   on('session.measure', async ($, e, next) => {

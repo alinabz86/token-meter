@@ -23,3 +23,19 @@ test('mostra limites, renovação e contexto', async ($, on) => {
     await ui.unmount()
   }
 })
+
+test('o comando /token-meter descreve o uso', async ($, on) => {
+  const reset = new Date(Date.now() + 90 * 60000 + 30000).toISOString()
+  on('session.usage', () => ({
+    value: {
+      startedAt: 0,
+      context: { window: 200000, tokens: 12000, percent: 6 },
+      rateLimits: [{ kind: 'five_hour', percentUsed: 40, resetsAt: reset }],
+      cost: { usd: 0.5 },
+    },
+  }))
+  const r = await $.command.run({ command: 'token-meter', args: '' })
+  expect(r.text).toContain('Limite de 5h: 40% usado · renova em 1h30m')
+  expect(r.text).toContain('Contexto: 6% (12.0k tokens)')
+  expect(r.text).toContain('$0.50')
+})

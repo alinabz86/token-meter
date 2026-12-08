@@ -39,3 +39,19 @@ test('o comando /token-meter descreve o uso', async ($, on) => {
   expect(r.text).toContain('Contexto: 6% (12.0k tokens)')
   expect(r.text).toContain('$0.50')
 })
+
+test('a barra de status recebe a linha resumida', async ($, on) => {
+  const seen: unknown[] = []
+  on('ui.status', (_, e) => {
+    seen.push(e)
+    return { value: undefined }
+  })
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  await $.session.measure({
+    context: { window: 200000, tokens: 22000, percent: 11 },
+    rateLimits: [{ kind: 'five_hour', percentUsed: 0 }],
+    cost: { usd: 2.21 },
+    changed: ['context', 'rateLimits', 'cost'],
+  })
+  expect(JSON.stringify(seen)).toContain('⏱ 5h 0% · ctx 11% · $2.21')
+})

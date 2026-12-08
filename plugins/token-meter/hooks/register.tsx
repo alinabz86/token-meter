@@ -39,6 +39,16 @@ function color(p: number): string {
   return p >= 90 ? 'red' : p >= 70 ? 'yellow' : 'green'
 }
 
+function line(s: Snapshot, t: number): string {
+  const parts = s.limits.map(l => {
+    const c = l.resetsAt ? ` ↻${countdown(l.resetsAt, t)}` : ''
+    return `${LABEL[l.kind] ?? l.kind} ${Math.round(l.percentUsed)}%${c}`
+  })
+  if (s.contextPercent !== undefined) parts.push(`ctx ${Math.round(s.contextPercent)}%`)
+  if (s.usd !== undefined) parts.push(`$${s.usd.toFixed(2)}`)
+  return parts.length ? `⏱ ${parts.join(' · ')}` : '⏱ aguardando 1ª resposta'
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
@@ -47,11 +57,17 @@ export const register: Register = on => {
       description: 'Mostra o uso dos limites, quando renovam, o contexto e o custo',
     })
     const u = await $.session.usage()
-    await update($, snap, () => toSnap(u))
+    let last = toSnap(u)
+    await update($, snap, () => last)
     await update($, now, () => Date.now())
+    $.ui.status(line(last, Date.now()))
     // atualiza a contagem regressiva a cada 30s
     $.clock.every(30_000, () => {
       void update($, now, () => Date.now())
+      void read($, snap).then(v => {
+        if (v) last = v
+        $.ui.status(line(last, Date.now()))
+      })
     })
     return result
   })
@@ -60,6 +76,7 @@ export const register: Register = on => {
     const s = toSnap(await $.session.usage())
     await update($, snap, () => s)
     const t = Date.now()
+    $.ui.status(line(s, t))
     const lines: string[] = []
     for (const l of s.limits) {
       const nome = l.kind === 'five_hour' ? 'Limite de 5h' : l.kind === 'seven_day' ? 'Limite de 7 dias' : `Limite ${LABEL[l.kind] ?? l.kind}`
@@ -77,7 +94,9 @@ export const register: Register = on => {
   })
 
   on('session.measure', async ($, e, next) => {
-    await update($, snap, () => toSnap(e))
+    const v = toSnap(e)
+    await update($, snap, () => v)
+    $.ui.status(line(v, Date.now()))
     await update($, now, () => Date.now())
     return next(e)
   })
